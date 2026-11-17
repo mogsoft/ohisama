@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import xarray
 
@@ -24,3 +26,31 @@ def get_block_indices(ms: xarray.Dataset) -> list[np.ndarray]:
     block_indices = np.split(indices, gaps)
 
     return block_indices
+
+def _antenna_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+    # This is actually just the number of antenna since single dish doesn't have baselines
+    n_baseline = np.unique(select_dict["data"]).shape[0]
+    subselect["baseline_id"] = np.arange(n_baseline)
+    return subselect
+
+def _frequency_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+    subselect["frequency"] = select_dict["data"][0]
+    return subselect
+
+def select_data(selection):
+    _globals = globals()
+    ms = list(selection["data_selection"].keys())[0]
+    data = selection["processing_set"][ms]
+
+    subselect = {}
+    for key, value in selection["task_coords"].items():
+        function_key = f"_{key}_process"
+        selection_function = _globals.get(function_key)
+
+        if selection_function is not None:
+            subselect = selection_function(select_dict=value, subselect=subselect)
+
+    subdata = data.sel(subselect)
+
+    return subdata
+
