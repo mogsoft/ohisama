@@ -31,7 +31,7 @@ def solve(dataset: xarray.Dataset) -> dict[str, list[Any]]:
     }
 
 def _weighted_time_average(block: xarray.Dataset) -> tuple[Any, Any, Any]:
-    n_time, n_baseline, n_polarization = block.VISIBILITY.data.shape
+    n_time, n_baseline, n_polarization = block.SPECTRUM.data.shape
 
     #time_centroid = block.time.mean(axis=0).compute()
     time_centroid = block.time.data.mean(axis=0)
@@ -39,7 +39,7 @@ def _weighted_time_average(block: xarray.Dataset) -> tuple[Any, Any, Any]:
     #effective_integration = block.EFFECTIVE_INTEGRATION_TIME.data.sum(axis=0).compute()
     effective_integration = block.EFFECTIVE_INTEGRATION_TIME.data.sum(axis=0)
 
-    valid_data = np.logical_not(block.FLAG.data) * block.VISIBILITY.data
+    valid_data = np.logical_not(block.FLAG.data) * block.SPECTRUM.data
     weight = np.tile(block.EFFECTIVE_INTEGRATION_TIME.data[..., np.newaxis], [1, 1, n_polarization])
 
     weighted_sum = (valid_data * weight).sum(axis=0)

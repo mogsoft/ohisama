@@ -4,6 +4,7 @@ import numpy as np
 import xarray
 
 def find_integrations(ms):
+    previous=0
     gap_index = []
     for index, value in enumerate(ms.time.data):
 
@@ -28,12 +29,12 @@ def get_block_indices(ms: xarray.Dataset) -> list[np.ndarray]:
     return block_indices
 
 def _antenna_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
-    # This is actually just the number of antenna since single dish doesn't have baselines
-    n_baseline = np.unique(select_dict["data"]).shape[0]
-    subselect["baseline_id"] = np.arange(n_baseline)
+    # This may not be needed
+    subselect["antenna_name"] = np.unique(select_dict["data"])
     return subselect
 
 def _frequency_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+    # This may not be needed
     subselect["frequency"] = select_dict["data"][0]
     return subselect
 
