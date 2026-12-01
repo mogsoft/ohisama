@@ -15,7 +15,7 @@ ps_xdt = open_processing_set(str(ps_file))
 job = dougu.graph.Graph.from_dataset(ps_xdt)
 job._datatree = job._datatree.xr_ps.query(scan_intents="OBSERVE_TARGET#OFF_SOURCE")
 
-job.make_coordinates(coords=["antenna_name", "frequency"])
+job.make_coordinates(coords=["antenna_name", "frequency", "field_name"])
 job.build_node()
 
 job.map(

@@ -2,6 +2,10 @@ from typing import Any
 
 import numpy as np
 import xarray
+import toolviper.utils.logger as logger
+from numpy import dtype, ndarray, signedinteger
+from numpy._typing import _32Bit, _64Bit
+
 
 def find_integrations(ms):
     previous=0
@@ -20,13 +24,14 @@ def find_integrations(ms):
 
     return gap_index
 
-def get_block_indices(ms: xarray.Dataset) -> list[np.ndarray]:
+def get_block_indices(ms: xarray.Dataset) -> tuple[
+    list[ndarray[tuple[int], dtype[signedinteger[_32Bit | _64Bit]]]], list[Any]]:
     gaps = find_integrations(ms)
 
     indices = np.arange(ms.time.data.shape[0])
     block_indices = np.split(indices, gaps)
 
-    return block_indices
+    return block_indices, [ms.time.data[0], ms.time.data[-1]]
 
 def _antenna_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
     # This may not be needed
@@ -54,4 +59,21 @@ def select_data(selection):
     subdata = data.sel(subselect)
 
     return subdata
+
+
+def convert_calibration_output(output):
+    solution = {
+        "ms": [],
+        "weight": [],
+        "time_centroid": [],
+        "effective_integration": []
+    }
+
+    for entry in output:
+        solution["ms"].append(entry["ms"])
+        solution["weight"].append(entry["weight"])
+        solution["time_centroid"].append(entry["time_centroid"])
+        solution["effective_integration"].append(entry["effective_integration"])
+
+    return solution
 

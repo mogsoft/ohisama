@@ -21,11 +21,10 @@ class CalibrationFactory(ABC):
     def create_table(self, factory: Union[None, str]):
         pass
 
-class GainTable(BaseCalibrationTable):
+class SkyCalibrationTable(BaseCalibrationTable):
 
-    # This is intended to be an implementation of a gain table simulator. It is
-    # currently very rough and filled with random numbers. Generally based on the
-    # original cal.py
+    # This is intended to be an implementation of the sky calibration table. It is
+    # currently very rough.
     def generate(self, coords: dict)-> xr.Dataset:
         shape = tuple(value.shape[0] for value in coords.values())
 
@@ -58,7 +57,7 @@ class GainTable(BaseCalibrationTable):
             antenna=antenna.shape[0],
             frequency=dataset.sizes["frequency"],
             polarization=polarizations.shape[0],
-            gain=1
+            parameter=None
         )
 
         coords = dict(
@@ -70,12 +69,15 @@ class GainTable(BaseCalibrationTable):
             gain=(["gain"], np.empty(1))
         )
 
-        gain = np.empty(list(dims.values()))
+        weight = np.empty(list(dims.values()))
 
         xds = xr.Dataset()
 
-        xds["GAIN"] = xr.DataArray(gain, dims=dims)
-        xds.attrs["calibration_type"] = "gain"
+        xds["WEIGHT"] = xr.DataArray(weight, dims=dims)
+        xds["TIME_CENTROID"] = xr.DataArray(weight, dims=dims)
+        xds["EFFECTIVE_INTEGRATION"] = xr.DataArray(weight, dims=dims)
+
+        xds.attrs["calibration_type"] = "sky"
         xds = xds.assign_coords(coords)
 
         return xds
@@ -85,7 +87,7 @@ class CalibrationTable(CalibrationFactory):
 
     def __init__(self):
         self.factory_list = {
-            "gain": GainTable,
+            "gain": SkyCalibrationTable,
         }
 
     def create_table(self, factory: Union[None, str])->Union[BaseCalibrationTable, None]:
