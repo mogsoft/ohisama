@@ -15,30 +15,27 @@ def solve(node_structure):
     ps_xdt = open_processing_set(node_structure["processing_set_name"])
     node_structure["processing_set"] = ps_xdt
 
+    output = {
+        "dims": ps_xdt.dims,
+        "coords": ps_xdt.coords
+    }
+
     # Get subset data
     data = tools.select_data(node_structure)
 
     # Get scan time indices
     block_indices, time_indices = tools.get_block_indices(data)
 
-    # solutions = []
-    # time_centroids = []
-    # effective_integrations = []
-
-    # for integration in block_indices:
-    # block = data.isel(time=integration[:-1])
     block = data.isel(time=block_indices[0][:-1])
     (calibration_solution,
      time_centroid,
      effective_integration,
      total_weight,
      effective_flag) = _weighted_time_average(block=block)
-    # solutions.append(solution)
-    # time_centroids.append(time_centroid)
-    # effective_integrations.append(effective_integration)
+
     ms = list(node_structure["data_selection"].keys())[0]
 
-    return {
+    output["solution"] = {
         "ms": ms,
         "calibration_solution": calibration_solution,
         "total_weight": total_weight,
@@ -47,6 +44,8 @@ def solve(node_structure):
         "effective_flag": effective_flag,
         "time_indices": time_indices
     }
+
+    return output
 
 def write_calibration_table(solutions: list[list[dict]]):
     _solutions = tools.convert_calibration_output(solutions[0])

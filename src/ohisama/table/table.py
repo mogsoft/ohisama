@@ -12,16 +12,22 @@ class BaseCalibrationTable(ABC):
 
     # Base calibration table abstract class
     @abstractmethod
-    def generate(self, coords: dict)->Union[xr.Dataset, None]:
+    def generate(self, coords: dict)->xr.Dataset | None:
         pass
 
 class CalibrationFactory(ABC):
     # Base factory class for table factory
     @abstractmethod
-    def create_table(self, factory: Union[None, str]):
+    def create_table(self, factory: None | str):
         pass
 
 class SkyCalibrationTable(BaseCalibrationTable):
+
+    def create(solutions: dict):
+        dims = {
+            "ms": len(solutions["solution"]["ms"]),
+
+        }
 
     # This is intended to be an implementation of the sky calibration table. It is
     # currently very rough.
