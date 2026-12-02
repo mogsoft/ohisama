@@ -1,15 +1,14 @@
 from typing import Any
 
-import ohisama
-import xarray
 import dougu
 import numpy as np
-from ohisama.table.table import SkyCalibrationTable
-
-from ohisama.utilities import tools
+import xarray
 from xradio.measurement_set import open_processing_set
 
-import toolviper.utils.logger as logger
+import ohisama
+from ohisama.table.table import SkyCalibrationTable
+from ohisama.utilities import tools
+
 
 def solve(node_structure):
     ps_xdt = open_processing_set(node_structure["processing_set_name"])
@@ -47,11 +46,11 @@ def solve(node_structure):
 
     return output
 
+
 def write_calibration_table(solutions: list[list[dict]]):
     _solutions = tools.convert_calibration_output(solutions[0])
 
     table = ohisama.table.table.SkyCalibrationTable.empty_like()
-
 
 
 def _weighted_time_average(block: xarray.Dataset) -> tuple[Any, Any, Any, Any, list[bool]]:
@@ -71,6 +70,5 @@ def _weighted_time_average(block: xarray.Dataset) -> tuple[Any, Any, Any, Any, l
     weight_total = (np.logical_not(block.FLAG.data) * weight).sum(axis=0).compute()
 
     effective_flag = [True if _total == 0 else False for _total in weight_total[0]]
-
 
     return (weighted_sum / weight_total), time_centroid, effective_integration.compute(), weight_total, effective_flag
