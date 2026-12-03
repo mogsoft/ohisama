@@ -83,7 +83,7 @@ class SkyCalibrationTable(BaseCalibrationTable):
         xds["TIME_CENTROID"] = xr.DataArray(weight, dims=dims)
         xds["EFFECTIVE_INTEGRATION"] = xr.DataArray(weight, dims=dims)
 
-        xds.attrs["calibration_type"] = "sky"
+        xds.attrs["effective_integration"] = "sky"
         xds = xds.assign_coords(coords)
 
         return xds
