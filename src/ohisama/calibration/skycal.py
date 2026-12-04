@@ -15,6 +15,7 @@ def solve(node_structure):
 
     # Get subset data
     ms = list(node_structure["data_selection"].keys())[0]
+    frequency = node_structure["task_coords"]["frequency"]["data"]
     subselect = tools.get_subselect(node_structure)
     data = ps_xdt[ms].sel(subselect)
 
@@ -29,64 +30,76 @@ def solve(node_structure):
      effective_flag) = _weighted_time_average(block=block)
 
     # =====
-    _dims = {
-        "ms": 1,
-        "antenna_name": 1,
-        "polarization": data.dims["polarization"],
-        "frequency": 1,
-        "state": 1
-    }
+    # _dims = {
+    #     "ms": 1,
+    #     "antenna_name": 1,
+    #     "polarization": data.dims["polarization"],
+    #     "frequency": 1,
+    #     "state": 1
+    # }
+    #
+    # _coords = dict(
+    #     ms=(["ms"], [ms]),
+    #     antenna=(["antenna_name"], [subselect["antenna_name"]]),
+    #     frequency=(["frequency"], [subselect["frequency"]]),
+    #     polarization=(["polarization"], data.polarization.values),
+    #     state_id=(["state"], ["start", "stop"]),
+    # )
+    #
+    # xds = xr.Dataset()
+    #
+    # xds["CALIBRATION_SOLUTION"] = xr.DataArray(
+    #     np.tile(calibration_solution, [1, 1, 1, 1]),
+    #     dims={
+    #         "ms": 1,
+    #         "antenna_name": 1,
+    #         "frequency": 1,
+    #         "polarization": data.dims["polarization"],
+    #     })
+    #
+    # xds["TOTAL_WEIGHT"] = xr.DataArray(
+    #     np.tile(total_weight, [1, 1, 1, 1]),
+    #     dims={
+    #         "ms": 1,
+    #         "antenna_name": 1,
+    #         "frequency": 1,
+    #         "polarization": data.dims["polarization"],
+    #     })
+    #
+    # xds["EFFECTIVE_FLAG"] = xr.DataArray(
+    #     np.tile(effective_flag, [1, 1, 1, 1]),
+    #     dims={
+    #         "ms": 1,
+    #         "antenna_name": 1,
+    #         "frequency": 1,
+    #         "state": 2
+    #     })
+    #
+    # # xds.attrs["calibration_type"] = effective_integration
+    # # xds.attrs["time_centroid"] = time_centroid
+    #
+    # xds = xds.assign_coords(_coords)
 
-    _coords = dict(
-        time=(["ms"], ms),
-        antenna=(["antenna_name"], subselect["antenna_name"]),
-        frequency=(["frequency"], subselect["frequency"]),
-        polarization=(["polarization"], data.polarization.values),
-        scan_id=(["state"], ["start", "stop"]),
-    )
-
-    xds = xr.Dataset()
-
-    xds["CALIBRATION_SOLUTION"] = xr.DataArray(
-        calibration_solution,
-        dims={
-            "ms": 1,
-            "antenna_name": 1,
-            "polarization": data.dims["polarization"],
-            "frequency": 1,
-        })
-
-    xds["TOTAL_WEIGHT"] = xr.DataArray(
-        total_weight,
-        dims={
-            "ms": 1,
-            "antenna_name": 1,
-            "polarization": data.dims["polarization"],
-            "frequency": 1,
-        })
-
-    #xds["EFFECTIVE_FLAG"] = xr.DataArray(effective_flag, dims=dims)
-
-    xds.attrs["calibration_type"] = effective_integration
-    xds.attrs["time_centroid"] = time_centroid
-
-    xds = xds.assign_coords(_coords)
+    #return xds
     # =====
-    output = {
+    # TODO: Make sure the entries all have a default value
+    output = [ {
         **subselect,
         # I think this should be fine. We are doing a time average and if the field name is changing during that we
         # have bigger problems.
         "field_name": data.field_and_source_base_xds.field_name.values[0],
-        "polarization": data.polarization.values,
-        "dims": data.dims,
+        "polarization": data.polarization.values[i],
+        #"dims": data.dims,
         "ms": ms,
-        "calibration_solution": np.squeeze(calibration_solution),
-        "total_weight": np.squeeze(total_weight),
+        "frequency": frequency[j],
+        "calibration_solution": np.squeeze(calibration_solution[i]),
+        "total_weight": np.squeeze(total_weight[i]),
         "time_centroid": time_centroid,
         "effective_integration": effective_integration,
-        "effective_flag": effective_flag,
-        "time_indices": time_indices
-    }
+        "effective_flag": effective_flag[i],
+        "start_time": time_indices[0],
+        "stop_time": time_indices[-1],
+    } for i in np.arange(data.polarization.values.shape[0]) for j in np.arange(frequency.shape[0])]
 
     return output
 
@@ -97,7 +110,7 @@ def write_calibration_table(solutions: list[list[dict]]):
     table = ohisama.table.table.SkyCalibrationTable.empty_like()
 
 
-def _weighted_time_average(block: xarray.DataArray) -> tuple[Any, Any, Any, Any, list[bool]]:
+def _weighted_time_average(block: xr.DataArray) -> tuple[Any, Any, Any, Any, list[bool]]:
     n_time, n_polarization = block.SPECTRUM.data.shape
 
     time_centroid = block.time.data.mean(axis=0)

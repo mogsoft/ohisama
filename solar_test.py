@@ -24,4 +24,5 @@ job.map(
 )
 
 solutions = job.compute()[0]
-converted = ohisama.utilities.tools.convert_calibration_output(solutions)
+converted = ohisama.utilities.tools.convert_calibration_output(solutions, table=True)
+print(converted)

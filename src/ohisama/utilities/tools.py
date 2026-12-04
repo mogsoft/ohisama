@@ -64,43 +64,18 @@ def get_subselect(selection):
     return subselect
 
 
-def convert_calibration_output(output):
+def convert_calibration_output(output, table=False):
+    import itertools
+
     # Make sure output is an iterator
     if not isinstance(output, list):
         output = list(output)
 
-    # keys = output[0].keys()
+    output = list(itertools.chain.from_iterable(output))
 
-    converted = {
-        "antenna_name": [],
-        "field_name": [],
-        "time_centroid": [],
-        "polarization": [],
-        "calibration_solution": [],
-        "total_weight": [],
-        "effective_flag": [],
-        "frequency": [],
-        "ms": [],
-        "effective_integration": [],
-        "scan_start": [],
-        "scan_stop": [],
-    }
+    if table:
+        import polars as pl
+        return pl.DataFrame(output)
 
-    for entry in output:
-        for index in np.arange(entry["polarization"].shape[0]):
-            converted["antenna_name"].append(entry["antenna_name"])
-            converted["field_name"].append(entry["field_name"])
-            converted["frequency"].append(entry["frequency"])
-            converted["ms"].append(entry["ms"])
-            converted["time_centroid"].append(entry["time_centroid"])
-            converted["effective_integration"].append(entry["effective_integration"])
-
-            converted["polarization"].append(entry["polarization"][index])
-            converted["calibration_solution"].append(entry["calibration_solution"][index])
-            converted["total_weight"].append(entry["total_weight"][index])
-            converted["effective_flag"].append(entry["effective_flag"][index])
-            converted["scan_start"].append(entry["time_indices"][SCAN_START])
-            converted["scan_stop"].append(entry["time_indices"][SCAN_STOP])
-
-    return converted
+    return output
 
