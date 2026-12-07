@@ -3,8 +3,7 @@ from importlib.metadata import version
 
 from toolviper.utils.logger import setup_logger
 
-from . import calibration
-from . import utilities
+from . import calibration, utilities
 
 __version__ = version("ohisama")
 

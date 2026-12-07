@@ -2,18 +2,17 @@ from typing import Any
 
 import numpy as np
 import xarray
-import toolviper.utils.logger as logger
 from numpy import dtype, ndarray, signedinteger
 from numpy._typing import _32Bit, _64Bit
 
 SCAN_START = 0
 SCAN_STOP = 1
 
+
 def find_integrations(ms):
-    previous=0
+    previous = 0
     gap_index = []
     for index, value in enumerate(ms.time.data):
-
         if index == 0:
             previous = value
             continue
@@ -26,8 +25,10 @@ def find_integrations(ms):
 
     return gap_index
 
-def get_block_indices(ms: xarray.Dataset) -> tuple[
-    list[ndarray[tuple[int], dtype[signedinteger[_32Bit | _64Bit]]]], list[Any]]:
+
+def get_block_indices(
+    ms: xarray.Dataset,
+) -> tuple[list[ndarray[tuple[int], dtype[signedinteger[_32Bit | _64Bit]]]], list[Any]]:
     gaps = find_integrations(ms)
 
     indices = np.arange(ms.time.data.shape[0])
@@ -35,20 +36,30 @@ def get_block_indices(ms: xarray.Dataset) -> tuple[
 
     return block_indices, [ms.time.data[0], ms.time.data[-1]]
 
-def _antenna_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+
+def _antenna_name_process(
+    select_dict: dict[str, list[str]], subselect: dict
+) -> dict[Any, Any]:
     # This may not be needed
     subselect["antenna_name"] = np.unique(select_dict["data"])[0]
     return subselect
 
-def _frequency_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+
+def _frequency_process(
+    select_dict: dict[str, list[str]], subselect: dict
+) -> dict[Any, Any]:
     # This may not be needed
     subselect["frequency"] = select_dict["data"][0]
     return subselect
 
-def _field_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict[Any, Any]:
+
+def _field_name_process(
+    select_dict: dict[str, list[str]], subselect: dict
+) -> dict[Any, Any]:
     # This may not be needed
     subselect["field_name"] = select_dict["data"][0]
     return subselect
+
 
 def get_subselect(selection):
     _globals = globals()
@@ -75,7 +86,7 @@ def convert_calibration_output(output, table=False):
 
     if table:
         import polars as pl
+
         return pl.DataFrame(output)
 
     return output
-

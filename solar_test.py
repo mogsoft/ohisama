@@ -19,7 +19,10 @@ job.build_node()
 
 job.map(
     function=ohisama.calibration.skycal.solve,
-    parameters={"processing_set_name": str(ps_file)},
+    parameters={
+        "processing_set_name": str(ps_file),
+        "engine": "polars"
+    },
     make_workflow=True,
 )
 

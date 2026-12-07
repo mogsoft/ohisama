@@ -101,6 +101,13 @@ def solve(node_structure):
         "stop_time": time_indices[-1],
     } for i in np.arange(data.polarization.values.shape[0]) for j in np.arange(frequency.shape[0])]
 
+    if node_structure["engine"] is not None:
+        import ohisama.backend as backend
+        backend = backend.engine.get_processing_backend(node_structure["engine"])
+
+        if backend is not None:
+            return backend.process(output)
+
     return output
 
 

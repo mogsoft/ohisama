@@ -17,7 +17,6 @@ class CalQueue(OrderedDict):
         else:
             new_dict = CalQueue()
             for _key, _value in self.items():
-
                 if _key == after:
                     new_dict[_key] = _value
                     new_dict[key] = value
