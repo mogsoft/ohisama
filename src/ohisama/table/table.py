@@ -20,7 +20,7 @@ class CalibrationFactory(ABC):
 
 
 class SkyCalibrationTable(BaseCalibrationTable):
-    def create(solutions: dict):
+    def create(self, solutions: dict):
         dims = {
             "ms": len(solutions["solution"]["ms"]),
         }

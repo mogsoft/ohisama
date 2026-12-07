@@ -1,10 +1,11 @@
-import ohisama
+from typing import Any
+
 import dougu
 import numpy as np
 import xarray as xr
-
 from xradio.measurement_set import open_processing_set
-from typing import Any
+
+import ohisama
 from ohisama.table.table import SkyCalibrationTable
 from ohisama.utilities import tools
 
@@ -101,6 +102,8 @@ def solve(node_structure):
         "stop_time": time_indices[-1],
     } for i in np.arange(data.polarization.values.shape[0]) for j in np.arange(frequency.shape[0])]
 
+    # This will allow us to export the total calibration solutions to a dataframe; currently this is done with polars
+    # This needs to be moved to a gather functions however to be useful.
     if node_structure["engine"] is not None:
         import ohisama.backend as backend
         backend = backend.engine.get_processing_backend(node_structure["engine"])
