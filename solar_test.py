@@ -17,15 +17,25 @@ job.datatree = job.datatree.xr_ps.query(scan_intents="OBSERVE_TARGET#OFF_SOURCE"
 job.make_coordinates(coords=["antenna_name", "frequency"])
 job.build_node()
 
-job.map(
+solutions = job.map(
     function=ohisama.calibration.skycal.solve,
     parameters={
         "processing_set_name": str(ps_file),
-        "engine": "polars"
+        "engine": "dataset"
     },
-    make_workflow=True,
+    make_workflow=False
 )
 
-solutions = job.compute()[0]
-converted = ohisama.utilities.tools.convert_calibration_output(solutions, table=True)
-print(converted)
+job.reduce(
+    function=ohisama.calibration.skycal.write_calibration_table,
+    parameters={
+        "engine": "dataset"
+    }
+)
+
+job.compute()
+
+# print(ohisama.calibration.skycal.write_calibration_table(solutions))
+
+# converted = ohisama.utilities.tools.convert_calibration_output(solutions, table=True)
+# print(converted)
