@@ -1,9 +1,16 @@
 from typing import Any
 
 import numpy as np
+import toolviper.utils.logger as logger
+
 import xarray
+
 from numpy import dtype, ndarray, signedinteger
 from numpy._typing import _32Bit, _64Bit
+
+import graphviper.graph_tools as graph_tools
+
+from graphviper.graph_tools.generate_dask_workflow import generate_dask_workflow
 
 SCAN_START = 0
 SCAN_STOP = 1
@@ -90,3 +97,54 @@ def convert_calibration_output(output, table=False):
         return pl.DataFrame(output)
 
     return output
+
+
+def make_coordinates(coords, datatree)->dict[Any, Any] | None:
+    coordinates = dict.fromkeys(coords)
+
+    for coord in coords:
+        if coord == "antenna_name":
+            logger.info("Making antenna coordinate ...")
+            xds = datatree.xr_ps.get_combined_antenna_xds()
+            coordinates[coord] = (
+                graph_tools.coordinate_utils.make_parallel_coord(
+                    coord=xds.antenna_name, n_chunks=xds.antenna_name.shape[0]
+                )
+            )
+
+        elif coord == "field_name":
+            logger.info("Making field coordinate ...")
+            xds = datatree.xr_ps.get_combined_field_and_source_xds()
+            coordinates[coord] = (
+                graph_tools.coordinate_utils.make_parallel_coord(
+                    coord=xds.field_name, n_chunks=xds.field_name.shape[0]
+                )
+            )
+
+        elif coord == "polarization":
+            logger.info("Making polarization coordinate ...")
+            xds = datatree.xr_ps.get_combined_field_and_source_xds()
+            coordinates[coord] = (
+                graph_tools.coordinate_utils.make_parallel_coord(
+                    coord=xds.polarization,
+                    n_chunks=xds.polarization.values.shape[0],
+                )
+            )
+
+        elif coord == "frequency":
+            logger.info("Making frequency coordinate ...")
+            xds = datatree.xr_ps.get_combined_field_and_source_xds()
+
+            coordinates[coord] = (
+                graph_tools.coordinate_utils.make_parallel_coord(
+                    coord=xds.frequency,
+                    n_chunks=xds.frequency.values.shape[0],
+                )
+            )
+
+        else:
+            logger.error(f"Coordinate {coord} not found in dataset.")
+
+        return coordinates
+
+    return None

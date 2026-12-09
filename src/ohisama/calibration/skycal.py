@@ -1,6 +1,5 @@
 from typing import Any
 
-import dougu
 import numpy as np
 import xarray as xr
 from xradio.measurement_set import open_processing_set
