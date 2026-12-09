@@ -7,9 +7,8 @@ import graphviper.graph_tools as graph_tools
 from xradio.measurement_set import open_processing_set
 
 directory = pathlib.Path.cwd()
-ms_file = pathlib.Path("/home/lilith/Development/ohisama/Antennae_North.cal.lsrk.split")
 
-# ms_file = directory.parent.joinpath("ohisama/data/uid___A002_X117bb05_Xac00.ms")
+ms_file = directory.parent.joinpath("ohisama/data/uid___A002_X117bb05_Xac00.ms")
 
 ps_file = ms_file.parent.joinpath(ms_file.name + ".ps.zarr")
 

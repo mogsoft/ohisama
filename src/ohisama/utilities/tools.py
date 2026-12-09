@@ -133,7 +133,7 @@ def make_coordinates(coords, datatree)->dict[Any, Any] | None:
 
         elif coord == "frequency":
             logger.info("Making frequency coordinate ...")
-            xds = datatree.xr_ps.get_combined_field_and_source_xds()
+            xds = datatree.xr_ps.get_combined_antenna_xds()
 
             coordinates[coord] = (
                 graph_tools.coordinate_utils.make_parallel_coord(
@@ -145,6 +145,4 @@ def make_coordinates(coords, datatree)->dict[Any, Any] | None:
         else:
             logger.error(f"Coordinate {coord} not found in dataset.")
 
-        return coordinates
-
-    return None
+    return coordinates
