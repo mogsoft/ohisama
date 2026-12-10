@@ -1,112 +1,175 @@
-from typing import Any
+from functools import lru_cache
 
+import pathlib
+import dask
 import numpy as np
 import xarray as xr
-from xradio.measurement_set import open_processing_set
+import toolviper.utils.logger as logger
 
-from ohisama.utilities import tools
+from ohisama.utilities import tools as tools
+
+
+@lru_cache(maxsize=2)
+def _open_processing_set(processing_set_name: str):
+    from xradio.measurement_set import open_processing_set
+
+    return open_processing_set(processing_set_name)
 
 
 def solve(node_structure):
-    ps_xdt = open_processing_set(node_structure["processing_set_name"])
-    node_structure["processing_set"] = ps_xdt
+    ps_xdt = _open_processing_set(str(node_structure["processing_set_name"]))
 
-    # Get subset data
-    ms = list(node_structure["data_selection"].keys())[0]
-    frequency = node_structure["task_coords"]["frequency"]["data"]
+    # Grabs the first value of the list without allocating a full list.
+    ms = next(iter(node_structure["data_selection"]))
+
+    frequency_values = np.asarray(node_structure["task_coords"]["frequency"]["data"]).reshape(-1)
     subselect = tools.get_subselect(node_structure)
     data = ps_xdt[ms].sel(subselect)
 
-    # Get scan time indices
-    block_indices, time_indices = tools.get_block_indices(data)
+    block_slices, _ = tools.get_block_indices(data)
+    field_name = _field_name(data, subselect)
+    polarization = np.asarray(data.polarization.values)
+    antenna_name = subselect["antenna_name"]
+    engine = node_structure.get("engine")
 
-    block = data.isel(time=block_indices[0][:-1])
-    (calibration_solution,
-     time_centroid,
-     effective_integration,
-     total_weight,
-     effective_flag) = _weighted_time_average(block=block)
+    results = []
+    for block_index, block_slice in enumerate(block_slices):
+        block = data.isel(time=block_slice)
+        (
+            calibration_solution,
+            time_centroid,
+            effective_integration,
+            total_weight,
+            effective_flag
+        ) = _weighted_time_average(block)
 
-    results = {
-        "field_name": data.field_and_source_base_xds.field_name.values[0],
-        "ms": ms,
-        "time_centroid": time_centroid,
-        "effective_integration": effective_integration,
-        "start_time": time_indices[0],
-        "stop_time": time_indices[-1],
-    }
-    # if we are writing a dataset to zarr we need more information to opass to the processing
-    # function. Subselect seems like an acceptable place to add it.
-    if node_structure.get("engine") == "dataset":
-        subselect["data"] = data
-        subselect["total_weight"] = total_weight
-        subselect["calibration_solution"] = calibration_solution
-        subselect["effective_flag"] = effective_flag
-        output = {
-            **results,
-            **subselect,
-            "polarization": data.polarization.values,
-            "frequency": frequency,
-            "calibration_solution": np.squeeze(calibration_solution),
-            "total_weight": np.squeeze(total_weight),
-            "effective_flag": effective_flag,
+        block_times = np.asarray(block.time.data)
+
+        common = {
+            "field_name": field_name,
+            "ms": ms,
+            "time_centroid": time_centroid,
+            "start_time": block_times[0],
+            "stop_time": block_times[-1],
+            "block_index": block_index,
         }
 
-    # Either process as a dataset or choose a different backend. The 'other' backends will be flattened
-    else:
-        # TODO: Make sure the entries all have a default value
-        output = [ {
-            **subselect,
-            # I think this should be fine. We are doing a time average and if the field name is changing during that we
-            # have bigger problems.
-            **results,
-            "polarization": data.polarization.values[i],
-            "frequency": frequency[j],
-            "calibration_solution": np.squeeze(calibration_solution[i]),
-            "total_weight": np.squeeze(total_weight[i]),
-            "effective_flag": effective_flag[i],
-        } for i in np.arange(data.polarization.values.shape[0]) for j in np.arange(frequency.shape[0])]
+        if engine == "dataset":
+            results.append({
+                **common,
+                "antenna_name": antenna_name,
+                "frequency": frequency_values,
+                "polarization": polarization,
+                "effective_integration": effective_integration,
+                "calibration_solution": calibration_solution,
+                "total_weight": total_weight,
+                "effective_flag": effective_flag,
+            })
+            continue
 
-    node_structure["map_output"] = output
+        for frequency_index, frequency in enumerate(frequency_values):
+            integration = _integration_for_frequency(effective_integration, frequency_index)
+            for polarization_index, polarization_name in enumerate(polarization):
+                results.append({
+                    **common,
+                    "antenna_name": antenna_name,
+                    "frequency": frequency,
+                    "polarization": polarization_name,
+                    "effective_integration": integration,
+                    "calibration_solution": calibration_solution[frequency_index, polarization_index],
+                    "total_weight": total_weight[frequency_index, polarization_index],
+                    "effective_flag": bool(effective_flag[frequency_index, polarization_index]),
+                })
+
+    node_structure["map_output"] = results
+
+    # If we want a dataframe there is no need to mave the rest of the data.
+    if engine == "dataframe":
+        return results
+
     return node_structure
 
 
-def write_calibration_table(graph, parameters):
-    # This will allow us to export the total calibration solutions to a dataframe; currently this is done with polars
-    # This needs to be moved to a gather functions however to be useful.
-    final = []
+def _field_name(data, subselect):
+    field_and_source = getattr(data, "field_and_source_base_xds", None)
 
-    if parameters["engine"] is not None:
-        import ohisama.backend as backend
-        _backend = backend.engine.get_processing_backend(parameters["engine"])
+    if field_and_source is not None and hasattr(field_and_source, "field_name"):
+        return np.asarray(field_and_source.field_name.values)[0]
 
-        if _backend is not None:
-            for node in graph:
-                final.append(_backend.process(node["map_output"]))
+    if "field_name" in subselect:
+        return subselect["field_name"]
 
-    return final
-    # _solutions = solutions[0]
-    # total_solution = []
-    #
-    # for solution in _solutions:
-    #     total_solution.append(solution)
-    #
-    # return total_solution
+    return ""
 
 
-def _weighted_time_average(block: xr.DataArray) -> tuple[Any, Any, Any, Any, list[bool]]:
-    n_time, n_polarization = block.SPECTRUM.data.shape
+def _frequency_polarization_array(value):
+    if isinstance(value, xr.DataArray):
+        if "frequency" not in value.dims:
+            value = value.expand_dims(frequency=[0])
 
-    time_centroid = block.time.data.mean(axis=0)
+        if "polarization" not in value.dims:
+            value = value.expand_dims(polarization=[0])
 
-    effective_integration = np.squeeze(block.EFFECTIVE_INTEGRATION_TIME.data.sum(axis=0).compute())
+        singleton_dims = [
+            dim for dim in value.dims
+            if dim not in {"frequency", "polarization"} and value.sizes[dim] == 1
+        ]
 
-    valid_data = np.logical_not(block.FLAG.data) * block.SPECTRUM.data
-    weight = np.tile(block.EFFECTIVE_INTEGRATION_TIME.data[..., np.newaxis], [1, n_polarization])
+        if singleton_dims:
+            value = value.squeeze(dim=singleton_dims, drop=True)
 
-    weighted_sum = (valid_data * weight).sum(axis=0).compute()
-    weight_total = (np.logical_not(block.FLAG.data) * weight).sum(axis=0).compute()
+        extra_dims = set(value.dims) - {"frequency", "polarization"}
 
-    effective_flag = [True if _total == 0 else False for _total in weight_total]
+        if extra_dims:
+            raise ValueError(f"Unexpected reduced dimensions: {sorted(extra_dims)}")
 
-    return (weighted_sum / weight_total), time_centroid, effective_integration, weight_total, effective_flag
+        value = value.transpose("frequency", "polarization").data
+
+    return np.asarray(value)
+
+
+def _integration_for_frequency(value, index):
+    values = np.asarray(value)
+    if values.ndim == 0 or values.size == 1:
+        return values.reshape(-1)[0].item()
+
+    return values.reshape(-1)[index].item()
+
+
+def _weighted_time_average(block: xr.Dataset) -> tuple[object, object, object, object, np.ndarray]:
+    spectrum = block.SPECTRUM
+    integration = block.EFFECTIVE_INTEGRATION_TIME
+    valid = (
+        np.logical_not(block.FLAG)
+        & np.isfinite(spectrum)
+        & np.isfinite(integration)
+        & (integration > 0)
+    )
+
+    weighted_sum = (xr.where(valid, spectrum, 0) * integration).sum(dim="time")
+    weight_total = xr.where(valid, integration, 0).sum(dim="time")
+    effective_integration = integration.sum(dim="time")
+
+    weighted_sum, weight_total, effective_integration = dask.compute(
+        weighted_sum, weight_total, effective_integration
+    )
+
+    positive_weight = weight_total > 0
+    safe_weight = xr.where(positive_weight, weight_total, 1)
+    calibration_solution = xr.where(positive_weight, weighted_sum / safe_weight, np.nan)
+
+    time_values = np.asarray(block.time.data)
+    if time_values.dtype.kind == "M":
+        offsets = (time_values - time_values[0]).astype("timedelta64[ns]").astype(np.int64)
+        time_centroid = time_values[0] + np.timedelta64(int(offsets.mean()), "ns")
+
+    else:
+        time_centroid = time_values.mean(axis=0)
+
+    return (
+        _frequency_polarization_array(calibration_solution),
+        time_centroid,
+        np.asarray(effective_integration.data),
+        _frequency_polarization_array(weight_total),
+        _frequency_polarization_array(~positive_weight),
+    )

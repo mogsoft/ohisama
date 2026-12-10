@@ -4,12 +4,12 @@ import dask
 
 import graphviper.graph_tools as graph_tools
 
+from graphviper.graph_tools.generate_dask_workflow import generate_dask_workflow
 from xradio.measurement_set import open_processing_set
 
 directory = pathlib.Path.cwd()
 
 ms_file = directory.parent.joinpath("ohisama/data/uid___A002_X117bb05_Xac00.ms")
-
 ps_file = ms_file.parent.joinpath(ms_file.name + ".ps.zarr")
 
 ps_xdt = open_processing_set(str(ps_file))
@@ -28,20 +28,19 @@ graph = graph_tools.map(
     node_task_data_mapping=node_mapping,
     input_params={
         "processing_set_name": str(ps_file),
-        "engine": "dataset"
+        "engine": "dataframe"
     })
 
 graph = graph_tools.reduce(
     graph=graph,
-    reduce_node_task=ohisama.calibration.skycal.write_calibration_table,
+    reduce_node_task=ohisama.backend.engine.get_processing_backend("dataframe").process,
     input_params={
-        "engine": "dataset"
-    }
+        "engine": "dataframe"
+    },
+    mode="single_node"
 )
 
-dask.compute(graph)
+workflow = generate_dask_workflow(graph)
 
-# print(ohisama.calibration.skycal.write_calibration_table(solutions))
-
-# converted = ohisama.utilities.tools.convert_calibration_output(solutions, table=True)
-# print(converted)
+output = dask.compute(workflow)
+print(output[0])
