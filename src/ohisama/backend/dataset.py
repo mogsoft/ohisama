@@ -74,7 +74,12 @@ def _create_dataset(struct: Mapping[str, Any]) -> xr.Dataset:
             _frequency_polarization_shape(struct["effective_flag"], n_frequency, n_polarization),
         ),
     }
-    return xr.Dataset(data_vars=data_vars, coords=coords)
+
+    attributes = {
+        "time_centroid": struct["time_centroid"],
+        "effective_integration": struct["effective_integration"],
+    }
+    return xr.Dataset(data_vars=data_vars, coords=coords, attrs=attributes)
 
 def process(
     graph: Iterable[Mapping[str, Any]], args: Any, **kwargs: Any
