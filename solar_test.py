@@ -28,14 +28,14 @@ graph = graph_tools.map(
     node_task_data_mapping=node_mapping,
     input_params={
         "processing_set_name": str(ps_file),
-        "engine": "dataframe"
+        "engine": "dataset"
     })
 
 graph = graph_tools.reduce(
     graph=graph,
     reduce_node_task=ohisama.backend.engine.get_processing_backend("dataframe").process,
     input_params={
-        "engine": "dataframe"
+        "engine": "dataset"
     },
     mode="single_node"
 )

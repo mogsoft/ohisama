@@ -41,14 +41,11 @@ def sky_calibration(ps_file: pathlib.Path | str, backend: str = "dataset") -> An
         backend: Name of the backend used to reduce workflow results.
 
     Returns:
-        The first computed result from the generated workflow.
+        Computed results from the generated workflow.
     """
-    # directory = pathlib.Path.cwd()
+    
     if isinstance(ps_file, str):
-        ms_file = pathlib.Path(ps_file)
-
-    # ms_file = directory.parent.joinpath("ohisama/data/uid___A002_X117bb05_Xac00.ms")
-    # ps_file = ms_file.parent.joinpath(ms_file.name + ".ps.zarr")
+        ps_file = pathlib.Path(ps_file)
 
     ps_xdt = open_processing_set(str(ps_file))
 

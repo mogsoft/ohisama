@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 import pathlib
 from typing import Any
 
@@ -10,6 +11,7 @@ import numpy as np
 import xarray as xr
 
 import toolviper.utils.logger as logger
+from xarray.core.datatree import DataTree
 
 
 def _frequency_polarization_shape(
@@ -95,53 +97,70 @@ def process(
         Datasets created from each map-output record.
     """
     final: list[xr.Dataset] = []
-
-    # processing_backend = backend.engine.get_processing_backend(parameters["engine"])
-    # if processing_backend is None:
-    #     return final
+    tree = None
+    output_name = None
 
     for node in graph:
         map_output = node["map_output"]
+        output_name = pathlib.Path(node["processing_set_name"]).stem + ".skycal.zarr"
+
+        # Lets make the output datatree
+        tree = _make_output_file(output_name)
+
         output_structures = map_output if isinstance(map_output, list) else [map_output]
         for output_structure in output_structures:
             dataset = _create_dataset(output_structure)
             final.append(dataset)
             if callable(getattr(dataset, "to_zarr", None)):
-                _write_output_zarr_file(
+                tree = _update_datatree(
                     dataset=dataset,
                     parameters=output_structure,
-                    base_name=node["processing_set_name"],
+                    output_name=output_name,
+                    datatree=tree
                 )
+
+    if tree and output_name:
+        tree.to_zarr(output_name, mode="w")
+
+    else:
+        logger.error(f"There was an uncaught error creating the datatree, filename: {output_name}")
 
     return final
 
+@lru_cache
+def _make_output_file(output_name)->xr.DataTree:
 
-def _write_output_zarr_file(
-    dataset: xr.Dataset, parameters: Mapping[str, Any], base_name: str
-) -> None:
-    """Write a dataset to its calibration-specific Zarr path if absent.
+    if not pathlib.Path(output_name).exists():
+        tree = xr.DataTree()
+        return tree
+
+    return xr.open_datatree(output_name, engine="zarr")
+
+def _update_datatree(
+    dataset: xr.Dataset, parameters: Mapping[str, Any], output_name: str, datatree: xr.DataTree
+) -> xr.DataTree:
+    """Update datatree to its calibration-specific Zarr path.
 
     Args:
-        dataset: Dataset to persist.
+        dataset: Dataset to write.
         parameters: Map-output record providing measurement-set, antenna, and
             frequency identifiers.
-        base_name: Processing-set path used to derive the output directory and name.
+        ouput_name: Preprocessed output filename.
+        datatree: xarray.DataTree to be updated.
     """
     ms = parameters["ms"]
     antenna = parameters["antenna_name"]
     frequencies = np.asarray(parameters["frequency"]).reshape(-1)
     frequency_path = "-".join(str(value).replace(".", "p").replace("/", "_") for value in frequencies)
 
-    base_path = pathlib.Path(base_name).parent.absolute()
-    output_name = pathlib.Path(base_name).stem + ".skycal.zarr"
-    file_name = (
-        base_path.joinpath(output_name)
-        .joinpath(str(ms))
+    file_path = (
+        pathlib.Path(str(ms))
         .joinpath(str(antenna))
         .joinpath(frequency_path)
     )
 
-    logger.info(f"Writing output to {file_name}")
+    logger.info(f"Writing output to {file_path}")
 
-    if not file_name.exists():
-        dataset.to_zarr(file_name)
+    datatree[str(file_path)] = dataset
+
+    return datatree
