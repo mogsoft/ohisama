@@ -1,4 +1,7 @@
+"""Build and execute off-source sky calibration workflows."""
+
 from functools import lru_cache
+from typing import Any
 
 import pathlib
 import ohisama
@@ -14,18 +17,38 @@ from graphviper.graph_tools.generate_dask_workflow import generate_dask_workflow
 from xradio.measurement_set import open_processing_set
 
 @lru_cache(maxsize=2)
-def _open_processing_set(processing_set_name: str):
+def _open_processing_set(processing_set_name: str) -> Any:
+    """Open a processing set, caching up to two names per process.
+
+    Args:
+        processing_set_name: Path or identifier accepted by xradio.
+
+    Returns:
+        The opened processing set.
+    """
     from xradio.measurement_set import open_processing_set
 
     return open_processing_set(processing_set_name)
 
-def sky_calibration(ms_file: pathlib.Path | str, backend: str = "dataset"):
+def sky_calibration(ps_file: pathlib.Path | str, backend: str = "dataset") -> Any:
+    """Compute an off-source calibration workflow for a processing set.
+
+    The backend selects the graph reduction processor and output format. The
+    result is the first value returned by computing the generated workflow.
+
+    Args:
+        ps_file: Processing-set path to calibrate.
+        backend: Name of the backend used to reduce workflow results.
+
+    Returns:
+        The first computed result from the generated workflow.
+    """
     # directory = pathlib.Path.cwd()
-    if isinstance(ms_file, str):
-        ms_file = pathlib.Path(ms_file)
+    if isinstance(ps_file, str):
+        ms_file = pathlib.Path(ps_file)
 
     # ms_file = directory.parent.joinpath("ohisama/data/uid___A002_X117bb05_Xac00.ms")
-    ps_file = ms_file.parent.joinpath(ms_file.name + ".ps.zarr")
+    # ps_file = ms_file.parent.joinpath(ms_file.name + ".ps.zarr")
 
     ps_xdt = open_processing_set(str(ps_file))
 
@@ -62,7 +85,21 @@ def sky_calibration(ms_file: pathlib.Path | str, backend: str = "dataset"):
     return output[0]
 
 
-def solve(node_structure):
+def solve(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
+    """Solve time blocks for the first selected measurement set in a node.
+
+    Store records in ``node_structure['map_output']``. Dataset records hold
+    arrays per block; other engines produce a record per frequency and
+    polarization. Return the records for the dataframe engine and the mutated
+    node structure otherwise.
+
+    Args:
+        node_structure: Graph node with data selections, task coordinates,
+            processing-set name, and optional backend engine.
+
+    Returns:
+        Result records for the dataframe backend, or the updated node structure.
+    """
     ps_xdt = _open_processing_set(str(node_structure["processing_set_name"]))
 
     # Grabs the first value of the list without allocating a full list.
@@ -136,7 +173,16 @@ def solve(node_structure):
     return node_structure
 
 
-def _field_name(data, subselect):
+def _field_name(data: xr.Dataset, subselect: dict[str, Any]) -> Any:
+    """Get the first field name from metadata, selection, or an empty string.
+
+    Args:
+        data: Selected dataset, which may contain field-and-source metadata.
+        subselect: Applied coordinate selection.
+
+    Returns:
+        The resolved field name, or an empty string when unavailable.
+    """
     field_and_source = getattr(data, "field_and_source_base_xds", None)
 
     if field_and_source is not None and hasattr(field_and_source, "field_name"):
@@ -148,7 +194,22 @@ def _field_name(data, subselect):
     return ""
 
 
-def _frequency_polarization_array(value):
+def _frequency_polarization_array(value: Any) -> np.ndarray:
+    """Convert a value to an array, ordering DataArray dimensions when present.
+
+    Missing frequency or polarization dimensions are added; other singleton
+    dimensions are removed. Extra non-singleton dimensions raise ValueError.
+    Non-DataArray inputs are converted without dimension normalization.
+
+    Args:
+        value: DataArray or array-like value to convert.
+
+    Returns:
+        A NumPy array, with DataArray frequency and polarization axes ordered.
+
+    Raises:
+        ValueError: If a DataArray has unexpected non-singleton dimensions.
+    """
     if isinstance(value, xr.DataArray):
         if "frequency" not in value.dims:
             value = value.expand_dims(frequency=[0])
@@ -174,7 +235,16 @@ def _frequency_polarization_array(value):
     return np.asarray(value)
 
 
-def _integration_for_frequency(value, index):
+def _integration_for_frequency(value: Any, index: int) -> Any:
+    """Extract a scalar integration, broadcasting a single value if needed.
+
+    Args:
+        value: Scalar or array of effective integration values.
+        index: Frequency index to extract when multiple values are present.
+
+    Returns:
+        The selected integration value as a Python scalar.
+    """
     values = np.asarray(value)
     if values.ndim == 0 or values.size == 1:
         return values.reshape(-1)[0].item()
@@ -182,7 +252,29 @@ def _integration_for_frequency(value, index):
     return values.reshape(-1)[index].item()
 
 
-def _weighted_time_average(block: xr.Dataset) -> tuple[object, object, object, object, np.ndarray]:
+def _weighted_time_average(
+    block: xr.Dataset,
+) -> tuple[np.ndarray, Any, np.ndarray, np.ndarray, np.ndarray]:
+    """Reduce a nonempty time block to calibration values and metadata.
+
+    Unflagged finite spectrum samples with finite positive integration are
+    used in the weighted sum and total weight. The sum multiplies the masked
+    spectrum by the original integration, so non-finite integrations can still
+    affect it. Zero total weight yields NaN and a true effective flag. Effective
+    integration is the separate, unmasked sum over time. The centroid is the
+    unweighted mean of times, with datetime offsets averaged in nanoseconds.
+
+    Return solution, centroid, effective integration, total weight, and flag.
+    Solution, weight, and flag arrays have frequency and polarization axes.
+
+    Args:
+        block: Nonempty time slice containing spectrum, flags, integration,
+            frequency, polarization, and time coordinates.
+
+    Returns:
+        A tuple of calibration solution, time centroid, effective integration,
+        total weight, and effective flag arrays.
+    """
     spectrum = block.SPECTRUM
     integration = block.EFFECTIVE_INTEGRATION_TIME
     valid = (

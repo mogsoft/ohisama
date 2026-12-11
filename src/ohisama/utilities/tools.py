@@ -1,16 +1,35 @@
+"""Helpers for calibration time blocks, selections, coordinates, and output."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable
 from datetime import timedelta
 from math import ceil
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import toolviper.utils.logger as logger
 
+if TYPE_CHECKING:
+    import polars as pl
 
-SCAN_START = 0
-SCAN_STOP = 1
+
+SCAN_START: int = 0
+SCAN_STOP: int = 1
 
 
-def find_integrations(ms):
+def find_integrations(ms: Any) -> list[int]:
+    """Return indices after consecutive time gaps strictly greater than 50 ms.
+
+    Numeric times are treated as seconds; datetime and timedelta coordinates
+    are compared in time units. Fewer than two samples yield no indices.
+
+    Args:
+        ms: Dataset-like object with a ``time`` coordinate.
+
+    Returns:
+        Indices of the samples immediately following qualifying time gaps.
+    """
     times = np.asarray(ms.time.data)
     if times.size < 2:
         return []
@@ -26,7 +45,18 @@ def find_integrations(ms):
     return (gaps + 1).tolist()
 
 
-def get_block_indices(ms) -> tuple[list[slice], list[Any]]:
+def get_block_indices(ms: Any) -> tuple[list[slice], list[Any]]:
+    """Return contiguous time slices split at gaps and the first/last times.
+
+    An empty time coordinate yields no slices and two None bounds. Bounds
+    preserve the values and types from the NumPy time array.
+
+    Args:
+        ms: Dataset-like object with a ``time`` coordinate.
+
+    Returns:
+        A pair containing the time-block slices and first/last time bounds.
+    """
     times = np.asarray(ms.time.data)
     if not times.size:
         return [], [None, None]
@@ -38,23 +68,60 @@ def get_block_indices(ms) -> tuple[list[slice], list[Any]]:
     return blocks, time_bounds
 
 
-def _antenna_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict:
+def _antenna_name_process(select_dict: dict[str, Any], subselect: dict[str, Any]) -> dict[str, Any]:
+    """Set the antenna selection to the first sorted unique data value in place.
+
+    Args:
+        select_dict: Selection entry whose ``data`` contains antenna values.
+        subselect: Selection mapping to update.
+
+    Returns:
+        The updated ``subselect`` mapping.
+    """
     subselect["antenna_name"] = np.unique(select_dict["data"])[0]
     return subselect
 
 
-def _frequency_process(select_dict: dict[str, list[str]], subselect: dict) -> dict:
+def _frequency_process(select_dict: dict[str, Any], subselect: dict[str, Any]) -> dict[str, Any]:
+    """Set the frequency selection to the supplied data in place.
+
+    Args:
+        select_dict: Selection entry whose ``data`` contains frequency values.
+        subselect: Selection mapping to update.
+
+    Returns:
+        The updated ``subselect`` mapping.
+    """
     subselect["frequency"] = select_dict["data"]
     return subselect
 
 
-def _field_name_process(select_dict: dict[str, list[str]], subselect: dict) -> dict:
+def _field_name_process(select_dict: dict[str, Any], subselect: dict[str, Any]) -> dict[str, Any]:
+    """Set the field selection to the first data value in place.
+
+    Args:
+        select_dict: Selection entry whose ``data`` contains field names.
+        subselect: Selection mapping to update.
+
+    Returns:
+        The updated ``subselect`` mapping.
+    """
     subselect["field_name"] = select_dict["data"][0]
     return subselect
 
 
-def get_subselect(selection):
-    subselect = {}
+def get_subselect(selection: dict[str, Any]) -> dict[str, Any]:
+    """Build a dataset selection from recognized task coordinate entries.
+
+    Entries without a matching coordinate processor are ignored.
+
+    Args:
+        selection: Node selection containing a ``task_coords`` mapping.
+
+    Returns:
+        A mapping of supported coordinate names to selected values.
+    """
+    subselect: dict[str, Any] = {}
     for key, value in selection["task_coords"].items():
         selection_function = globals().get(f"_{key}_process")
         if selection_function is not None:
@@ -62,7 +129,18 @@ def get_subselect(selection):
     return subselect
 
 
-def convert_calibration_output(output, table=False):
+def convert_calibration_output(
+    output: Iterable[Iterable[Any]], table: bool = False
+) -> list[Any] | pl.DataFrame:
+    """Flatten one level of output batches, optionally creating a Polars DataFrame.
+
+    Args:
+        output: Iterable of batches whose values are calibration result records.
+        table: Whether to return the records as a Polars dataframe.
+
+    Returns:
+        The flattened records, or a dataframe when ``table`` is true.
+    """
     import itertools
 
     if not isinstance(output, list):
@@ -78,7 +156,29 @@ def convert_calibration_output(output, table=False):
     return output
 
 
-def make_coordinates(coords, datatree, frequency_batch_size: int = 1) -> dict[Any, Any]:
+def make_coordinates(
+    coords: Collection[str], datatree: Any, frequency_batch_size: int = 1
+) -> dict[str, Any]:
+    """Create parallel coordinates from a processing set's combined datasets.
+
+    ``coords`` should be re-iterable. Supported names are antenna_name,
+    field_name, polarization, and frequency; unknown names are logged and
+    retain a None value. Frequency chunks use the ceiling of the channel
+    count divided by the positive integer batch size, with at least one chunk.
+    Other coordinates use one chunk per coordinate value.
+
+    Args:
+        coords: Re-iterable collection of coordinate names to generate.
+        datatree: Processing set tree providing combined coordinate datasets.
+        frequency_batch_size: Positive number of frequency channels per chunk.
+
+    Returns:
+        A mapping from requested coordinate names to parallel coordinate data.
+
+    Raises:
+        TypeError: If frequency_batch_size is not an integer.
+        ValueError: If frequency_batch_size is a bool or less than one.
+    """
     if not isinstance(frequency_batch_size, int):
         raise TypeError("frequency_batch_size must be a positive integer")
     if isinstance(frequency_batch_size, bool) or frequency_batch_size < 1:

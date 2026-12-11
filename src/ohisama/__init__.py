@@ -1,3 +1,5 @@
+"""Tools for single-dish radio astronomy sky calibration."""
+
 import os
 from importlib.metadata import version
 

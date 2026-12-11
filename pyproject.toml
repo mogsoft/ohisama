@@ -65,7 +65,7 @@ interactive = [
 ]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py313"
 # reviews/ holds archival schema-review notebooks (kept with their historical
 # stored outputs); they are records, not maintained code -- don"t lint/format.
 extend-exclude = ["reviews"]

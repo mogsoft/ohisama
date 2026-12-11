@@ -1,11 +1,30 @@
+"""Reduce calibration results to xarray datasets and optional Zarr output."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+import pathlib
+from typing import Any
+
 import numpy as np
 import xarray as xr
 
 import toolviper.utils.logger as logger
 
-import pathlib
 
-def _frequency_polarization_shape(value, n_frequency, n_polarization):
+def _frequency_polarization_shape(
+    value: Any, n_frequency: int, n_polarization: int
+) -> np.ndarray:
+    """Reshape or broadcast values to the dataset's four-dimensional layout.
+
+    Args:
+        value: Values to arrange along frequency and polarization axes.
+        n_frequency: Number of frequency channels.
+        n_polarization: Number of polarization products.
+
+    Returns:
+        An array shaped as ``(1, 1, n_frequency, n_polarization)``.
+    """
     array = np.asarray(value)
     target_shape = (n_frequency, n_polarization)
     if array.size == n_frequency * n_polarization:
@@ -16,7 +35,16 @@ def _frequency_polarization_shape(value, n_frequency, n_polarization):
     return array.reshape((1, 1, n_frequency, n_polarization))
 
 
-def _create_dataset(struct):
+def _create_dataset(struct: Mapping[str, Any]) -> xr.Dataset:
+    """Build a calibration dataset from one map-output record.
+
+    Args:
+        struct: A record containing measurement-set identifiers, coordinates,
+            calibration values, weights, and flags.
+
+    Returns:
+        An xarray dataset with calibration variables and named coordinates.
+    """
     frequencies = np.asarray(struct["frequency"]).reshape(-1)
     polarizations = np.asarray(struct["polarization"]).reshape(-1)
     n_frequency = frequencies.size
@@ -48,8 +76,20 @@ def _create_dataset(struct):
     }
     return xr.Dataset(data_vars=data_vars, coords=coords)
 
-def process(graph, args, **kwargs):
-    final = []
+def process(
+    graph: Iterable[Mapping[str, Any]], args: Any, **kwargs: Any
+) -> list[xr.Dataset]:
+    """Convert graph nodes to datasets and write available Zarr outputs.
+
+    Args:
+        graph: Reduced graph nodes containing map outputs and processing-set names.
+        args: Unused positional processor arguments, retained for backend API compatibility.
+        **kwargs: Unused keyword processor arguments, retained for backend API compatibility.
+
+    Returns:
+        Datasets created from each map-output record.
+    """
+    final: list[xr.Dataset] = []
 
     # processing_backend = backend.engine.get_processing_backend(parameters["engine"])
     # if processing_backend is None:
@@ -71,7 +111,17 @@ def process(graph, args, **kwargs):
     return final
 
 
-def _write_output_zarr_file(dataset, parameters, base_name):
+def _write_output_zarr_file(
+    dataset: xr.Dataset, parameters: Mapping[str, Any], base_name: str
+) -> None:
+    """Write a dataset to its calibration-specific Zarr path if absent.
+
+    Args:
+        dataset: Dataset to persist.
+        parameters: Map-output record providing measurement-set, antenna, and
+            frequency identifiers.
+        base_name: Processing-set path used to derive the output directory and name.
+    """
     ms = parameters["ms"]
     antenna = parameters["antenna_name"]
     frequencies = np.asarray(parameters["frequency"]).reshape(-1)
