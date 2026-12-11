@@ -1,4 +1,4 @@
-# ohisama
+![Alt text](graphics/ohisama_banner.jpeg "Ohisama (お日様)")
 
 `ohisama` is a prototype for off-source, single-dish radio-astronomy sky
 calibration. It opens an xradio processing set, partitions work by antenna and
