@@ -1,6 +1,6 @@
 [project]
 name = "ohisama"
-version = "v0.1.0"
+version = "v0.1.1"
 
 description = "Sky Calibration Prototype for Single Dish Radio Astronomy"
 authors = [
