@@ -43,4 +43,9 @@ def process(graph: Any, args: Any, **kwargs: Any) -> pl.DataFrame:
     data = _flatten_data(graph)
 
     # Super simple for the moment.
-    return pl.from_dicts(data)
+    df = pl.from_dicts(data)
+
+    if kwargs["save"]:
+        df.write_parquet(kwargs["save"])
+
+    return df

@@ -93,7 +93,7 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
 
 
 def solve_(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
-    # DEPRECATED FOR NOW
+    # DEPRECATED FOR NOW BECAUSE OF GRAPHVIPER NODE CREATION ODDITY
     """Solve time blocks for the first selected measurement set in a node.
 
     Store records in ``node_structure['map_output']``. Dataset records hold
