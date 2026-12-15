@@ -1,20 +1,21 @@
 """Build and execute off-source sky calibration workflows."""
 
+import pathlib
 from functools import lru_cache
 from typing import Any
 
-import pathlib
-import ohisama
 import dask
-import numpy as np
-import xarray as xr
-import toolviper.utils.logger as logger
-
-from ohisama.utilities import tools as tools
 import graphviper.graph_tools as graph_tools
-
+import numpy as np
+import toolviper
+import toolviper.utils.logger as logger
+import xarray as xr
 from graphviper.graph_tools.generate_dask_workflow import generate_dask_workflow
 from xradio.measurement_set import open_processing_set
+
+import ohisama
+from ohisama.utilities import tools as tools
+
 
 @lru_cache(maxsize=2)
 def _open_processing_set(processing_set_name: str) -> Any:
@@ -30,26 +31,29 @@ def _open_processing_set(processing_set_name: str) -> Any:
 
     return open_processing_set(processing_set_name)
 
-def sky_calibration(ps_file: pathlib.Path | str, backend: str = "dataset") -> Any:
+@toolviper.utils.parameter.validate(add_data_type=pathlib.Path)
+def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", intents: dict | None = None) -> Any:
     """Compute an off-source calibration workflow for a processing set.
 
     The backend selects the graph reduction processor and output format. The
     result is the first value returned by computing the generated workflow.
 
     Args:
-        ps_file: Processing-set path to calibrate.
+        file_path: Processing-set path to calibrate.
         backend: Name of the backend used to reduce workflow results.
 
     Returns:
         Computed results from the generated workflow.
     """
-    
-    if isinstance(ps_file, str):
-        ps_file = pathlib.Path(ps_file)
 
-    ps_xdt = open_processing_set(str(ps_file))
+    if isinstance(file_path, str):
+        file_path = pathlib.Path(file_path)
 
-    datatree = ps_xdt.xr_ps.query(scan_intents="OBSERVE_TARGET#OFF_SOURCE")
+    ps_xdt = open_processing_set(str(file_path))
+
+    datatree = ps_xdt
+    if intents is not None:
+        datatree = ps_xdt.xr_ps.query(**intents)
 
     coordinates = ohisama.utilities.tools.make_coordinates(coords=["antenna_name", "frequency"], datatree=datatree)
 
@@ -62,13 +66,19 @@ def sky_calibration(ps_file: pathlib.Path | str, backend: str = "dataset") -> An
         node_task=ohisama.calibration.skycal.solve,
         node_task_data_mapping=node_mapping,
         input_params={
-            "processing_set_name": str(ps_file),
+            "processing_set_name": str(file_path),
             "engine": backend
         })
 
+    # Get the backend procressing function
+    processing_function = ohisama.backend.engine.get_processing_backend(backend)
+    if not hasattr(processing_function, "process"):
+        logger.error("Backend function doesn't have a processing method.")
+        return None
+
     graph = graph_tools.reduce(
         graph=graph,
-        reduce_node_task=ohisama.backend.engine.get_processing_backend(backend).process,
+        reduce_node_task=processing_function.process,
         input_params={
             "engine": backend
         },

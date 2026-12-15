@@ -1,0 +1,14 @@
+{
+    "sky_calibration":{
+        "file_path":{
+            "type":["str", "Path"]
+        },
+        "backend":{
+            "type":["str"]
+        },
+        "intents":{
+            "type":["str", "dict"],
+            "struct type": ["str"]
+        }
+    }
+}

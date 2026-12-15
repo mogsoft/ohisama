@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
+import pathlib
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
-import pathlib
 from typing import Any
 
 import numpy as np
-import xarray as xr
-
 import toolviper.utils.logger as logger
-from xarray.core.datatree import DataTree
+import xarray as xr
 
 
 def _frequency_polarization_shape(

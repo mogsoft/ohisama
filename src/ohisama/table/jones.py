@@ -1,20 +1,20 @@
-import numpy as np
+from typing import TypeVar
 
+import numpy as np
 from calviper.base import JonesMatrix
-from typing import TypeVar, Type, Union
 
 T = TypeVar('T', bound='Parent')
 
 
 class GainJones(JonesMatrix):
     def __init__(self):
-        super(GainJones, self).__init__()
+        super().__init__()
 
         # public parent variable
-        self.type: Union[str, None] = "G"
+        self.type: str | None = "G"
         self.dtype = np.complex64
-        self.n_polarizations: Union[int, None] = 2
-        self.n_parameters: Union[int, None] = 1
+        self.n_polarizations: int | None = 2
+        self.n_parameters: int | None = 1
         self.channel_dependent_parameters: bool = False
 
         # private variables
