@@ -47,13 +47,16 @@ def _create_dataset(struct: Mapping[str, Any]) -> xr.Dataset:
     """
     frequencies = np.asarray(struct["frequency"]).reshape(-1)
     polarizations = np.asarray(struct["polarization"]).reshape(-1)
+    field_name = np.asarray(struct["field_name"]).reshape(-1)
     n_frequency = frequencies.size
     n_polarization = polarizations.size
+    n_field_name = field_name.size
 
     coords = {
         "ms": (["ms"], [struct["ms"]]),
         "antenna": (["antenna_name"], [struct["antenna_name"]]),
         "frequency": (["frequency"], frequencies),
+        "field_name": (["field_name"], field_name),
         "polarization": (["polarization"], polarizations),
         "state_id": (["state"], ["start", "stop"]),
     }
@@ -102,7 +105,7 @@ def process(
         map_output = node["map_output"]
         output_name = pathlib.Path(node["processing_set_name"]).stem + ".skycal.zarr"
 
-        # Lets make the output datatree
+        # Let's make the output datatree
         tree = _make_output_file(output_name)
 
         output_structures = map_output if isinstance(map_output, list) else [map_output]

@@ -17,6 +17,14 @@ if TYPE_CHECKING:
 SCAN_START: int = 0
 SCAN_STOP: int = 1
 
+def _check_results(caltable):
+    import toolviper.utils.console as console
+    color = console.Colorize()
+
+    for entry in caltable.children.keys():
+        for ant in caltable[entry].children.keys():
+            for freq in caltable[entry][ant].children.keys():
+                print(f"{entry}::{ant}::{freq}::{color.blue(caltable[entry][ant][freq].field_name.values[0])}: {color.orange(np.squeeze(caltable[entry][ant][freq].CALIBRATION_SOLUTION.values))}")
 
 def find_integrations(ms: Any) -> list[int]:
     """Return indices after consecutive time gaps strictly greater than 50 ms.
@@ -196,10 +204,11 @@ def make_coordinates(
             )
         elif coord == "field_name":
             logger.info("Making field coordinate ...")
-            xds = datatree.xr_ps.get_combined_field_and_source_xds()
+            xds = datatree.xr_ps.get_combined_field_and_source_xds_ephemeris()
             coordinates[coord] = graph_tools.coordinate_utils.make_parallel_coord(
                 coord=xds.field_name, n_chunks=xds.field_name.shape[0]
             )
+
         elif coord == "polarization":
             logger.info("Making polarization coordinate ...")
             xds = datatree.xr_ps.get_combined_field_and_source_xds()

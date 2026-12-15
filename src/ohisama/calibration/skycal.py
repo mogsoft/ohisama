@@ -70,7 +70,7 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
             "engine": backend
         })
 
-    # Get the backend procressing function
+    # Get the backend processing function
     processing_function = ohisama.backend.engine.get_processing_backend(backend)
     if not hasattr(processing_function, "process"):
         logger.error("Backend function doesn't have a processing method.")
@@ -92,7 +92,8 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
     return output[0]
 
 
-def solve(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
+def solve_(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
+    # DEPRECATED FOR NOW
     """Solve time blocks for the first selected measurement set in a node.
 
     Store records in ``node_structure['map_output']``. Dataset records hold
@@ -172,6 +173,97 @@ def solve(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any
                 })
 
     node_structure["map_output"] = results
+
+    # If we want a dataframe there is no need to mave the rest of the data.
+    if engine == "dataframe":
+        return results
+
+    return node_structure
+
+
+def solve(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any]]:
+    """Solve time blocks for the first selected measurement set in a node.
+
+    Store records in ``node_structure['map_output']``. Dataset records hold
+    arrays per block; other engines produce a record per frequency and
+    polarization. Return the records for the dataframe engine and the mutated
+    node structure otherwise.
+
+    Args:
+        node_structure: Graph node with data selections, task coordinates,
+            processing-set name, and optional backend engine.
+
+    Returns:
+        Result records for the dataframe backend, or the updated node structure.
+    """
+    ps_xdt = _open_processing_set(str(node_structure["processing_set_name"]))
+    results = []
+
+    frequency_values = np.asarray(node_structure["task_coords"]["frequency"]["data"]).reshape(-1)
+    subselect = tools.get_subselect(node_structure)
+
+    antenna_name = subselect["antenna_name"]
+    engine = node_structure.get("engine")
+
+    for ms in node_structure["data_selection"]:
+        # Grabs the first value of the list without allocating a full list.
+        # ms = next(iter(node_structure["data_selection"]))
+
+        data = ps_xdt[ms].sel(subselect)
+
+        block_slices, _ = tools.get_block_indices(data)
+        field_name = _field_name(data, subselect)
+        polarization = np.asarray(data.polarization.values)
+
+        for block_index, block_slice in enumerate(block_slices):
+            block = data.isel(time=block_slice)
+            (
+                calibration_solution,
+                time_centroid,
+                effective_integration,
+                total_weight,
+                effective_flag
+            ) = _weighted_time_average(block)
+
+            block_times = np.asarray(block.time.data)
+
+            common = {
+                "field_name": field_name,
+                "ms": ms,
+                "time_centroid": time_centroid,
+                "start_time": block_times[0],
+                "stop_time": block_times[-1],
+                "block_index": block_index,
+            }
+
+            if engine == "dataset":
+                results.append({
+                    **common,
+                    "antenna_name": antenna_name,
+                    "frequency": frequency_values,
+                    "polarization": polarization,
+                    "effective_integration": effective_integration,
+                    "calibration_solution": calibration_solution,
+                    "total_weight": total_weight,
+                    "effective_flag": effective_flag,
+                })
+                continue
+
+            for frequency_index, frequency in enumerate(frequency_values):
+                integration = _integration_for_frequency(effective_integration, frequency_index)
+                for polarization_index, polarization_name in enumerate(polarization):
+                    results.append({
+                        **common,
+                        "antenna_name": antenna_name,
+                        "frequency": frequency,
+                        "polarization": polarization_name,
+                        "effective_integration": integration,
+                        "calibration_solution": calibration_solution[frequency_index, polarization_index],
+                        "total_weight": total_weight[frequency_index, polarization_index],
+                        "effective_flag": bool(effective_flag[frequency_index, polarization_index]),
+                    })
+
+        node_structure["map_output"] = results
 
     # If we want a dataframe there is no need to mave the rest of the data.
     if engine == "dataframe":

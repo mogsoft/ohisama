@@ -2,8 +2,6 @@ from collections import OrderedDict
 
 
 class CalQueue(OrderedDict):
-    __slots__ = ["insert"]
-
     def insert(self, key, value, after=None):
         # Validation
         for key, value in self.items():
