@@ -215,6 +215,7 @@ def solve(node_structure: dict[str, Any]) -> dict[str, Any] | list[dict[str, Any
         field_name = _field_name(data, subselect)
         polarization = np.asarray(data.polarization.values)
 
+        # For some reason the node_mapping doesn't break things up the way I would expect so we will loop[ over fields for now.
         for block_index, block_slice in enumerate(block_slices):
             block = data.isel(time=block_slice)
             (
