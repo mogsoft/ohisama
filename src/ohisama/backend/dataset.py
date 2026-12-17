@@ -101,9 +101,9 @@ def process(
     tree = None
     output_name = None
 
-    for node in graph:
+    for i, node in enumerate(graph):
         map_output = node["map_output"]
-        output_name = pathlib.Path(node["processing_set_name"]).stem + ".skycal.zarr"
+        output_name = pathlib.Path(node["output_basename"]).stem + ".skycal.zarr"
 
         # Let's make the output datatree
         tree = _make_output_file(output_name)

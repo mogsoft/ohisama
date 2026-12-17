@@ -32,7 +32,12 @@ def _open_processing_set(processing_set_name: str) -> Any:
     return open_processing_set(processing_set_name)
 
 @toolviper.utils.parameter.validate(add_data_type=pathlib.Path)
-def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", intents: dict | None = None) -> Any:
+def sky_calibration(
+        file_path: pathlib.Path | str,
+        backend: str = "dataset",
+        intents: dict | None = None,
+        output_name: str | pathlib.Path | None = None
+) -> Any:
     """Compute an off-source calibration workflow for a processing set.
 
     The backend selects the graph reduction processor and output format. The
@@ -41,6 +46,14 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
     Args:
         file_path: Processing-set path to calibrate.
         backend: Name of the backend used to reduce workflow results.
+        intents: A dictionary of intent names and values in the form of:
+            ex. intents = {
+                    scan_intent="SOME_INTENT",
+                    field_name="some_field_name,
+                    .....,
+                    some_coordinate="some_coordinate_selection"
+                }
+        output_name: The basename of the desired output name.
 
     Returns:
         Computed results from the generated workflow.
@@ -67,6 +80,7 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
         node_task_data_mapping=node_mapping,
         input_params={
             "processing_set_name": str(file_path),
+            "output_basename": output_name if output_name else str(file_path),
             "engine": backend
         })
 
@@ -76,11 +90,12 @@ def sky_calibration(file_path: pathlib.Path | str, backend: str = "dataset", int
         logger.error("Backend function doesn't have a processing method.")
         return None
 
+
     graph = graph_tools.reduce(
         graph=graph,
         reduce_node_task=processing_function.process,
         input_params={
-            "engine": backend
+            "engine": backend,
         },
         mode="single_node"
     )

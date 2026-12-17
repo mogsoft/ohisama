@@ -9,6 +9,11 @@
         "intents":{
             "type":["str", "dict"],
             "struct type": ["str"]
+        },
+        "output_name":{
+            "type":["str", "Path"],
+            "struct type": ["str"],
+            "nullable": true
         }
     }
 }
